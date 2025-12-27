@@ -45,6 +45,7 @@ The goal is to reveal all cells that don't contain turds without clicking on any
 - **All platforms**: Go 1.21 or later
 - **All platforms**: Fyne CLI: `go install fyne.io/fyne/v2/cmd/fyne@latest`
 - **macOS**: Xcode Command Line Tools: `xcode-select --install`
+- **macOS** (optional): `brew install create-dmg` for prettier DMG files
 - **Linux**: GCC and graphics libraries (see below)
 - **Windows**: GCC via MinGW-w64 or TDM-GCC
 
@@ -60,7 +61,7 @@ sudo apt-get install gcc libgl1-mesa-dev xorg-dev
 sudo dnf install gcc mesa-libGL-devel libXcursor-devel libXrandr-devel libXinerama-devel libXi-devel libXxf86vm-devel
 ```
 
-### Quick Build (All Platforms)
+### Quick Start
 
 ```bash
 # Clone the repository
@@ -68,8 +69,25 @@ git clone https://github.com/jdow/turdsweeper.git
 cd turdsweeper
 
 # Build and run
-go run ./cmd/turdsweeper
+make run
 ```
+
+### Make Targets
+
+Run `make help` to see all available targets:
+
+| Target | Description |
+|--------|-------------|
+| `make` | Build for current platform |
+| `make run` | Build and run |
+| `make test` | Run tests |
+| `make test-race` | Run tests with race detector |
+| `make lint` | Run golangci-lint |
+| `make clean` | Remove build artifacts |
+| `make macos` | Build macOS universal app bundle |
+| `make dmg` | Build macOS DMG (includes app bundle) |
+| `make linux` | Build Linux tarball with install script |
+| `make windows` | Build Windows executable |
 
 ### macOS
 
@@ -77,20 +95,26 @@ Creates a universal app bundle that runs on both Intel and Apple Silicon Macs:
 
 ```bash
 # Build the app bundle
-./scripts/build-macos.sh
+make macos
 
 # Run it
 open TurdSweeper.app
 
 # Create a DMG for distribution
-./scripts/create-dmg.sh
+make dmg
+```
+
+For a prettier DMG with proper icon layout, install `create-dmg` first:
+```bash
+brew install create-dmg
+make dmg
 ```
 
 ### Linux
 
 ```bash
 # Build and create tarball
-./scripts/build-linux.sh
+make linux
 
 # Extract and install
 tar -xzf turdsweeper-1.0.0-linux-amd64.tar.gz
@@ -109,34 +133,17 @@ To uninstall:
 
 ### Windows
 
-Using PowerShell:
 ```powershell
-.\scripts\build-windows.ps1
+# Build
+make windows
+
+# Run
 .\build\windows\TurdSweeper.exe
 ```
 
-Using Command Prompt:
-```cmd
-scripts\build-windows.bat
-build\windows\TurdSweeper.exe
-```
-
-For a proper Windows package with icon:
+Or using the scripts directly:
 ```powershell
-fyne package --target windows --icon Icon.png
-```
-
-### Simple Build (Any Platform)
-
-```bash
-go build -o turdsweeper ./cmd/turdsweeper
-./turdsweeper
-```
-
-On Windows:
-```cmd
-go build -o turdsweeper.exe ./cmd/turdsweeper
-turdsweeper.exe
+.\scripts\build-windows.ps1
 ```
 
 ## Project Structure
@@ -152,11 +159,7 @@ turdsweeper/
 │   ├── resources/       # Embedded images and icons
 │   └── theme/           # Custom Fyne theme
 ├── scripts/             # Build scripts
-│   ├── build-macos.sh   # macOS universal binary builder
-│   ├── create-dmg.sh    # macOS DMG creator
-│   ├── build-linux.sh   # Linux package builder
-│   ├── build-windows.ps1 # Windows PowerShell builder
-│   └── build-windows.bat # Windows batch builder
+├── Makefile             # Build automation
 ├── FyneApp.toml         # Fyne app configuration
 ├── Icon.png             # Application icon
 ├── LICENSE              # MIT License
@@ -168,13 +171,20 @@ turdsweeper/
 ### Running Tests
 
 ```bash
-go test ./...
+make test
 ```
 
 ### Running with Race Detector
 
 ```bash
-go test -race ./...
+make test-race
+```
+
+### Linting
+
+```bash
+# Requires: go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+make lint
 ```
 
 ### Cross-Compiling
