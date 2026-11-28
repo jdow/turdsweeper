@@ -16,7 +16,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// mockWindow implements fyne.Window for testing
+// mockWindow implements fyne.Window for testing.
 type mockWindow struct {
 	fyne.Window
 	resizeCalled bool
@@ -24,9 +24,7 @@ type mockWindow struct {
 }
 
 func newMockWindow() *mockWindow {
-	return &mockWindow{
-		Window: test.NewWindow(nil),
-	}
+	return &mockWindow{Window: test.NewWindow(nil)}
 }
 
 func (m *mockWindow) Resize(size fyne.Size) {
@@ -35,70 +33,74 @@ func (m *mockWindow) Resize(size fyne.Size) {
 	m.Window.Resize(size)
 }
 
+func modeBar(t *testing.T, ms *mode.ModeSelector) *fyne.Container {
+	t.Helper()
+	return ms.Container().(*fyne.Container).Objects[0].(*fyne.Container)
+}
+
+func settingsRow(t *testing.T, ms *mode.ModeSelector) *fyne.Container {
+	t.Helper()
+	return ms.Container().(*fyne.Container).Objects[1].(*fyne.Container)
+}
+
+func customEntries(t *testing.T, ms *mode.ModeSelector) (*widget.Entry, *widget.Entry, *widget.Entry) {
+	t.Helper()
+	row := settingsRow(t, ms)
+	return row.Objects[1].(*widget.Entry), row.Objects[3].(*widget.Entry), row.Objects[5].(*widget.Entry)
+}
+
+func tapCustom(t *testing.T, ms *mode.ModeSelector) {
+	t.Helper()
+	test.Tap(modeBar(t, ms).Objects[3].(fyne.Tappable))
+}
+
+func tapStart(t *testing.T, ms *mode.ModeSelector) {
+	t.Helper()
+	test.Tap(settingsRow(t, ms).Objects[6].(fyne.Tappable))
+}
+
+func validationMessage(t *testing.T, ms *mode.ModeSelector) string {
+	t.Helper()
+	return settingsRow(t, ms).Objects[7].(*widget.Label).Text
+}
+
 func TestNewModeSelector(t *testing.T) {
 	window := newMockWindow()
 	called := false
-	var lastWidth, lastHeight, lastTurdCount int
 
-	onStartGame := func(w, h, tc int) {
-		called = true
-		lastWidth = w
-		lastHeight = h
-		lastTurdCount = tc
-	}
-
-	ms := mode.NewModeSelector(window, onStartGame)
+	ms := mode.NewModeSelector(window, func(int, int, int) { called = true })
 
 	if ms == nil {
 		t.Fatal("NewModeSelector returned nil")
 	}
 
-	// Should start with Easy settings (9x9x10)
 	w, h, tc := ms.Settings()
 	if w != 9 || h != 9 || tc != 10 {
 		t.Errorf("Initial settings = (%d, %d, %d), want (9, 9, 10)", w, h, tc)
 	}
-
-	// Callback should not have been called yet
 	if called {
 		t.Error("onStartGame was called during construction")
 	}
-	_ = lastWidth
-	_ = lastHeight
-	_ = lastTurdCount
 }
 
 func TestModeSelectorContainer(t *testing.T) {
-	window := newMockWindow()
-	ms := mode.NewModeSelector(window, func(w, h, tc int) {})
+	ms := mode.NewModeSelector(newMockWindow(), func(int, int, int) {})
 
 	container := ms.Container()
 	if container == nil {
 		t.Fatal("Container() returned nil")
 	}
-
-	// Container should be the same instance on multiple calls
-	container2 := ms.Container()
-	if container != container2 {
+	if container != ms.Container() {
 		t.Error("Container() returns different instances")
 	}
 }
 
 func TestModeSelectorSettings(t *testing.T) {
-	window := newMockWindow()
-	ms := mode.NewModeSelector(window, func(w, h, tc int) {})
+	ms := mode.NewModeSelector(newMockWindow(), func(int, int, int) {})
 
 	w, h, tc := ms.Settings()
-
-	// Should return Easy mode defaults
-	if w != 9 {
-		t.Errorf("Settings width = %d, want 9", w)
-	}
-	if h != 9 {
-		t.Errorf("Settings height = %d, want 9", h)
-	}
-	if tc != 10 {
-		t.Errorf("Settings turdCount = %d, want 10", tc)
+	if w != 9 || h != 9 || tc != 10 {
+		t.Errorf("Settings = (%d, %d, %d), want (9, 9, 10)", w, h, tc)
 	}
 }
 
@@ -107,110 +109,56 @@ func TestModeSelectorStartInitialGame(t *testing.T) {
 	callCount := 0
 	var lastWidth, lastHeight, lastTurdCount int
 
-	onStartGame := func(w, h, tc int) {
+	ms := mode.NewModeSelector(window, func(w, h, tc int) {
 		callCount++
-		lastWidth = w
-		lastHeight = h
-		lastTurdCount = tc
-	}
-
-	ms := mode.NewModeSelector(window, onStartGame)
+		lastWidth, lastHeight, lastTurdCount = w, h, tc
+	})
 	ms.StartInitialGame()
 
 	if callCount != 1 {
 		t.Errorf("onStartGame called %d times, want 1", callCount)
 	}
-
 	if lastWidth != 9 || lastHeight != 9 || lastTurdCount != 10 {
 		t.Errorf("StartInitialGame settings = (%d, %d, %d), want (9, 9, 10)",
 			lastWidth, lastHeight, lastTurdCount)
 	}
-
-	// Window should have been resized
 	if !window.resizeCalled {
 		t.Error("Window was not resized")
 	}
-}
-
-func TestModeSelectorResizeWindow(t *testing.T) {
-	window := newMockWindow()
-	ms := mode.NewModeSelector(window, func(w, h, tc int) {})
-
-	ms.ResizeWindow()
-
-	if !window.resizeCalled {
-		t.Error("ResizeWindow did not resize the window")
-	}
-
-	// For Easy mode (9x9), expected size is 9*40 = 360 width, 9*40 + 120 = 480 height
 	expectedWidth := float32(9 * 40)
 	expectedHeight := float32(9*40 + 120)
-
-	if window.lastSize.Width != expectedWidth {
-		t.Errorf("Window width = %f, want %f", window.lastSize.Width, expectedWidth)
-	}
-	if window.lastSize.Height != expectedHeight {
-		t.Errorf("Window height = %f, want %f", window.lastSize.Height, expectedHeight)
+	if window.lastSize.Width != expectedWidth || window.lastSize.Height != expectedHeight {
+		t.Errorf("Window size = %v, want %vx%v", window.lastSize, expectedWidth, expectedHeight)
 	}
 }
 
 func TestModeSelectorContainerNotNil(t *testing.T) {
-	window := newMockWindow()
-	ms := mode.NewModeSelector(window, func(w, h, tc int) {})
+	ms := mode.NewModeSelector(newMockWindow(), func(int, int, int) {})
 
-	container := ms.Container()
-	if container == nil {
-		t.Fatal("Container should not be nil")
-	}
-
-	// Container should have a valid min size
-	minSize := container.MinSize()
+	minSize := ms.Container().MinSize()
 	if minSize.Width <= 0 || minSize.Height <= 0 {
 		t.Errorf("Container has invalid min size: %v", minSize)
 	}
 }
 
 func TestMultipleModeSelectorCreation(t *testing.T) {
-	// Test that we can create multiple mode selectors
 	for i := 0; i < 5; i++ {
-		window := newMockWindow()
-		ms := mode.NewModeSelector(window, func(w, h, tc int) {})
-
-		if ms == nil {
+		ms := mode.NewModeSelector(newMockWindow(), func(int, int, int) {})
+		if ms == nil || ms.Container() == nil {
 			t.Fatalf("Failed to create ModeSelector %d", i)
-		}
-
-		container := ms.Container()
-		if container == nil {
-			t.Fatalf("ModeSelector %d has nil container", i)
 		}
 	}
 }
 
 func TestModeSelectorEasyButton(t *testing.T) {
-	window := newMockWindow()
 	var lastWidth, lastHeight, lastTurdCount int
+	ms := mode.NewModeSelector(newMockWindow(), func(w, h, tc int) {
+		lastWidth, lastHeight, lastTurdCount = w, h, tc
+	})
 
-	onStartGame := func(w, h, tc int) {
-		lastWidth = w
-		lastHeight = h
-		lastTurdCount = tc
-	}
-
-	ms := mode.NewModeSelector(window, onStartGame)
-	container := ms.Container()
-
-	// Container is a VBox with modeBar as first child
-	// modeBar is an HBox with [Easy, Medium, Hard, Custom] buttons
-	modeBar := container.(*fyne.Container).Objects[0].(*fyne.Container)
-	mediumBtn := modeBar.Objects[1]
-	easyBtn := modeBar.Objects[0]
-
-	// First tap Medium to change away from Easy (Easy is default and disabled)
-	test.Tap(mediumBtn.(fyne.Tappable))
-
-	// Now tap Easy button - it should be enabled now
-	test.Tap(easyBtn.(fyne.Tappable))
+	// Easy is disabled initially, so switch away and back.
+	test.Tap(modeBar(t, ms).Objects[1].(fyne.Tappable))
+	test.Tap(modeBar(t, ms).Objects[0].(fyne.Tappable))
 
 	if lastWidth != 9 || lastHeight != 9 || lastTurdCount != 10 {
 		t.Errorf("Easy mode settings = (%d, %d, %d), want (9, 9, 10)",
@@ -219,22 +167,12 @@ func TestModeSelectorEasyButton(t *testing.T) {
 }
 
 func TestModeSelectorMediumButton(t *testing.T) {
-	window := newMockWindow()
 	var lastWidth, lastHeight, lastTurdCount int
+	ms := mode.NewModeSelector(newMockWindow(), func(w, h, tc int) {
+		lastWidth, lastHeight, lastTurdCount = w, h, tc
+	})
 
-	onStartGame := func(w, h, tc int) {
-		lastWidth = w
-		lastHeight = h
-		lastTurdCount = tc
-	}
-
-	ms := mode.NewModeSelector(window, onStartGame)
-	container := ms.Container()
-
-	modeBar := container.(*fyne.Container).Objects[0].(*fyne.Container)
-	mediumBtn := modeBar.Objects[1]
-
-	test.Tap(mediumBtn.(fyne.Tappable))
+	test.Tap(modeBar(t, ms).Objects[1].(fyne.Tappable))
 
 	if lastWidth != 16 || lastHeight != 16 || lastTurdCount != 40 {
 		t.Errorf("Medium mode settings = (%d, %d, %d), want (16, 16, 40)",
@@ -243,22 +181,12 @@ func TestModeSelectorMediumButton(t *testing.T) {
 }
 
 func TestModeSelectorHardButton(t *testing.T) {
-	window := newMockWindow()
 	var lastWidth, lastHeight, lastTurdCount int
+	ms := mode.NewModeSelector(newMockWindow(), func(w, h, tc int) {
+		lastWidth, lastHeight, lastTurdCount = w, h, tc
+	})
 
-	onStartGame := func(w, h, tc int) {
-		lastWidth = w
-		lastHeight = h
-		lastTurdCount = tc
-	}
-
-	ms := mode.NewModeSelector(window, onStartGame)
-	container := ms.Container()
-
-	modeBar := container.(*fyne.Container).Objects[0].(*fyne.Container)
-	hardBtn := modeBar.Objects[2]
-
-	test.Tap(hardBtn.(fyne.Tappable))
+	test.Tap(modeBar(t, ms).Objects[2].(fyne.Tappable))
 
 	if lastWidth != 30 || lastHeight != 16 || lastTurdCount != 99 {
 		t.Errorf("Hard mode settings = (%d, %d, %d), want (30, 16, 99)",
@@ -266,22 +194,11 @@ func TestModeSelectorHardButton(t *testing.T) {
 	}
 }
 
-func TestModeSelectorCustomButton(t *testing.T) {
-	window := newMockWindow()
+func TestModeSelectorCustomButtonDoesNotStartGame(t *testing.T) {
 	callCount := 0
+	ms := mode.NewModeSelector(newMockWindow(), func(int, int, int) { callCount++ })
 
-	onStartGame := func(w, h, tc int) {
-		callCount++
-	}
-
-	ms := mode.NewModeSelector(window, onStartGame)
-	container := ms.Container()
-
-	modeBar := container.(*fyne.Container).Objects[0].(*fyne.Container)
-	customBtn := modeBar.Objects[3]
-
-	// Custom button should NOT trigger onStartGame, just show input fields
-	test.Tap(customBtn.(fyne.Tappable))
+	tapCustom(t, ms)
 
 	if callCount != 0 {
 		t.Errorf("Custom button triggered onStartGame %d times, want 0", callCount)
@@ -289,147 +206,108 @@ func TestModeSelectorCustomButton(t *testing.T) {
 }
 
 func TestModeSelectorCustomStartButton(t *testing.T) {
-	window := newMockWindow()
 	var lastWidth, lastHeight, lastTurdCount int
+	ms := mode.NewModeSelector(newMockWindow(), func(w, h, tc int) {
+		lastWidth, lastHeight, lastTurdCount = w, h, tc
+	})
 
-	onStartGame := func(w, h, tc int) {
-		lastWidth = w
-		lastHeight = h
-		lastTurdCount = tc
-	}
+	tapCustom(t, ms)
+	tapStart(t, ms)
 
-	ms := mode.NewModeSelector(window, onStartGame)
-	container := ms.Container()
-
-	// First tap Custom to enable input fields
-	modeBar := container.(*fyne.Container).Objects[0].(*fyne.Container)
-	customBtn := modeBar.Objects[3]
-	test.Tap(customBtn.(fyne.Tappable))
-
-	// Settings row is second child of container
-	settingsRow := container.(*fyne.Container).Objects[1].(*fyne.Container)
-	// Settings row: [Label, Entry, Label, Entry, Label, Entry, StartButton]
-	startBtn := settingsRow.Objects[6]
-
-	test.Tap(startBtn.(fyne.Tappable))
-
-	// Default custom values are the current Easy settings (9, 9, 10)
-	// but with validation applied
-	if lastWidth < 5 || lastHeight < 5 || lastTurdCount < 1 {
-		t.Errorf("Custom start settings invalid: (%d, %d, %d)",
+	if lastWidth != 9 || lastHeight != 9 || lastTurdCount != 10 {
+		t.Errorf("Custom start settings = (%d, %d, %d), want (9, 9, 10)",
 			lastWidth, lastHeight, lastTurdCount)
 	}
-}
-
-func TestModeSelectorCustomWithInvalidInput(t *testing.T) {
-	window := newMockWindow()
-	var lastWidth, lastHeight, lastTurdCount int
-
-	onStartGame := func(w, h, tc int) {
-		lastWidth = w
-		lastHeight = h
-		lastTurdCount = tc
-	}
-
-	ms := mode.NewModeSelector(window, onStartGame)
-	container := ms.Container()
-
-	// Tap Custom
-	modeBar := container.(*fyne.Container).Objects[0].(*fyne.Container)
-	customBtn := modeBar.Objects[3]
-	test.Tap(customBtn.(fyne.Tappable))
-
-	// Get entries and set invalid values
-	settingsRow := container.(*fyne.Container).Objects[1].(*fyne.Container)
-	widthEntry := settingsRow.Objects[1].(*widget.Entry)
-	heightEntry := settingsRow.Objects[3].(*widget.Entry)
-	turdsEntry := settingsRow.Objects[5].(*widget.Entry)
-
-	// Set values that are too small
-	widthEntry.SetText("2")
-	heightEntry.SetText("3")
-	turdsEntry.SetText("0")
-
-	startBtn := settingsRow.Objects[6]
-	test.Tap(startBtn.(fyne.Tappable))
-
-	// Should be clamped to minimums
-	if lastWidth != 5 {
-		t.Errorf("Width should be clamped to 5, got %d", lastWidth)
-	}
-	if lastHeight != 5 {
-		t.Errorf("Height should be clamped to 5, got %d", lastHeight)
-	}
-	if lastTurdCount != 1 {
-		t.Errorf("TurdCount should be clamped to 1, got %d", lastTurdCount)
+	if got := validationMessage(t, ms); got != "" {
+		t.Errorf("Validation message = %q, want empty", got)
 	}
 }
 
-func TestModeSelectorCustomWithTooManyTurds(t *testing.T) {
-	window := newMockWindow()
-	var lastWidth, lastHeight, lastTurdCount int
-
-	onStartGame := func(w, h, tc int) {
-		lastWidth = w
-		lastHeight = h
-		lastTurdCount = tc
+func TestModeSelectorRejectsInvalidCustomInput(t *testing.T) {
+	tests := []struct {
+		name    string
+		width   string
+		height  string
+		turds   string
+		message string
+	}{
+		{"non-numeric width", "abc", "9", "10", "Width must be a whole number"},
+		{"non-numeric height", "9", "x", "10", "Height must be a whole number"},
+		{"non-numeric turds", "9", "9", "?", "Turds must be a whole number"},
+		{"width too small", "2", "9", "10", "Width must be 5-100"},
+		{"width too large", "1000", "9", "10", "Width must be 5-100"},
+		{"height too small", "9", "2", "10", "Height must be 5-100"},
+		{"height too large", "9", "1000", "10", "Height must be 5-100"},
+		{"no turds", "9", "9", "0", "Turds must be 1-80"},
+		{"too many turds", "5", "5", "100", "Turds must be 1-24"},
 	}
 
-	ms := mode.NewModeSelector(window, onStartGame)
-	container := ms.Container()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			callCount := 0
+			ms := mode.NewModeSelector(newMockWindow(), func(int, int, int) { callCount++ })
 
-	// Tap Custom
-	modeBar := container.(*fyne.Container).Objects[0].(*fyne.Container)
-	customBtn := modeBar.Objects[3]
-	test.Tap(customBtn.(fyne.Tappable))
+			tapCustom(t, ms)
+			widthEntry, heightEntry, turdsEntry := customEntries(t, ms)
+			widthEntry.SetText(tt.width)
+			heightEntry.SetText(tt.height)
+			turdsEntry.SetText(tt.turds)
+			tapStart(t, ms)
 
-	// Get entries and set turds > cells
-	settingsRow := container.(*fyne.Container).Objects[1].(*fyne.Container)
-	widthEntry := settingsRow.Objects[1].(*widget.Entry)
-	heightEntry := settingsRow.Objects[3].(*widget.Entry)
-	turdsEntry := settingsRow.Objects[5].(*widget.Entry)
+			if callCount != 0 {
+				t.Errorf("onStartGame called %d times for invalid input, want 0", callCount)
+			}
+			if got := validationMessage(t, ms); got != tt.message {
+				t.Errorf("Validation message = %q, want %q", got, tt.message)
+			}
+		})
+	}
+}
 
+func TestModeSelectorAcceptsMaximumTurds(t *testing.T) {
+	var lastWidth, lastHeight, lastTurdCount int
+	ms := mode.NewModeSelector(newMockWindow(), func(w, h, tc int) {
+		lastWidth, lastHeight, lastTurdCount = w, h, tc
+	})
+
+	tapCustom(t, ms)
+	widthEntry, heightEntry, turdsEntry := customEntries(t, ms)
 	widthEntry.SetText("5")
 	heightEntry.SetText("5")
-	turdsEntry.SetText("100") // 100 > 5*5 = 25
+	turdsEntry.SetText("24")
+	tapStart(t, ms)
 
-	startBtn := settingsRow.Objects[6]
-	test.Tap(startBtn.(fyne.Tappable))
-
-	// Should be clamped to width*height - 1 = 24
-	if lastTurdCount != 24 {
-		t.Errorf("TurdCount should be clamped to 24, got %d", lastTurdCount)
+	if lastWidth != 5 || lastHeight != 5 || lastTurdCount != 24 {
+		t.Errorf("Settings = (%d, %d, %d), want (5, 5, 24)",
+			lastWidth, lastHeight, lastTurdCount)
 	}
-	_ = lastWidth
-	_ = lastHeight
+	if got := validationMessage(t, ms); got != "" {
+		t.Errorf("Validation message = %q, want empty", got)
+	}
 }
 
 func BenchmarkNewModeSelector(b *testing.B) {
 	window := newMockWindow()
-	onStartGame := func(w, h, tc int) {}
+	onStartGame := func(int, int, int) {}
 
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for range b.N {
 		mode.NewModeSelector(window, onStartGame)
 	}
 }
 
 func BenchmarkModeSelectorSettings(b *testing.B) {
-	window := newMockWindow()
-	ms := mode.NewModeSelector(window, func(w, h, tc int) {})
-
+	ms := mode.NewModeSelector(newMockWindow(), func(int, int, int) {})
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for range b.N {
 		ms.Settings()
 	}
 }
 
 func BenchmarkModeSelectorContainer(b *testing.B) {
-	window := newMockWindow()
-	ms := mode.NewModeSelector(window, func(w, h, tc int) {})
-
+	ms := mode.NewModeSelector(newMockWindow(), func(int, int, int) {})
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for range b.N {
 		ms.Container()
 	}
 }

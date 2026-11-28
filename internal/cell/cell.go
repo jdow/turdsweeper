@@ -5,7 +5,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
-	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -39,6 +38,11 @@ type Cell struct {
 	OnLeftClick  func()
 	OnRightClick func(newState int)
 }
+
+var (
+	_ fyne.Tappable          = (*Cell)(nil)
+	_ fyne.SecondaryTappable = (*Cell)(nil)
+)
 
 // NewCell creates a new cell widget
 func NewCell() *Cell {
@@ -113,17 +117,6 @@ func (c *Cell) RevealWithIconNoRefresh(icon fyne.Resource) {
 	c.setIconNoRefresh(icon)
 }
 
-// Reset resets the cell to its initial state
-func (c *Cell) Reset() {
-	c.revealed = false
-	c.state = BlankState
-	c.background.FillColor = UnrevealedColor
-	c.background.Refresh()
-	c.image.Resource = nil
-	c.image.Hide()
-	c.image.Refresh()
-}
-
 // cycleState cycles through blank -> flag -> maybe -> blank
 func (c *Cell) cycleState() {
 	if c.revealed {
@@ -185,17 +178,14 @@ func (r *cellRenderer) Objects() []fyne.CanvasObject {
 
 func (r *cellRenderer) Destroy() {}
 
-// MouseDown handles mouse button press
-func (c *Cell) MouseDown(e *desktop.MouseEvent) {
-	switch e.Button {
-	case desktop.MouseButtonPrimary:
-		if c.OnLeftClick != nil {
-			c.OnLeftClick()
-		}
-	case desktop.MouseButtonSecondary:
-		c.cycleState()
+// Tapped handles a primary tap (left click or touch).
+func (c *Cell) Tapped(_ *fyne.PointEvent) {
+	if c.OnLeftClick != nil {
+		c.OnLeftClick()
 	}
 }
 
-// MouseUp is required to implement desktop.Mouseable
-func (c *Cell) MouseUp(e *desktop.MouseEvent) {}
+// TappedSecondary handles a secondary tap (right click or alt tap).
+func (c *Cell) TappedSecondary(_ *fyne.PointEvent) {
+	c.cycleState()
+}

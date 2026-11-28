@@ -36,7 +36,7 @@ clean:
 macos:
 	./scripts/build-macos.sh
 
-# macOS DMG (requires macos target first)
+# macOS DMG (builds the app bundle first)
 dmg: macos
 	./scripts/create-dmg.sh
 

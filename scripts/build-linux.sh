@@ -10,12 +10,22 @@ BUILD_DIR="$PROJECT_ROOT/build"
 APP_NAME="turdsweeper"
 APP_DISPLAY_NAME="TurdSweeper"
 APP_ID="com.turdsweeper.app"
-VERSION="1.0.0"
+VERSION="$(sed -n 's/^Version = "\(.*\)"/\1/p' "$PROJECT_ROOT/FyneApp.toml")"
 
 cd "$PROJECT_ROOT"
 
 echo "=== TurdSweeper Linux Build Script ==="
 echo ""
+
+# CGO needs a target-platform C compiler. Cross-compiling from macOS requires
+# one to be installed explicitly; fail early with an actionable message.
+if [ "$(uname -s)" = "Darwin" ] && [ -z "${CC:-}" ] \
+    && ! command -v x86_64-linux-gnu-gcc > /dev/null \
+    && ! command -v zig > /dev/null; then
+    echo "Error: cross-compiling a CGO app from macOS needs a Linux C cross-compiler." >&2
+    echo "Install one (for example 'brew install zig' and set CC), or run this script on Linux." >&2
+    exit 1
+fi
 
 # Clean previous build
 echo "Cleaning previous build..."
@@ -70,7 +80,7 @@ echo "Installing TurdSweeper..."
 # Create directories
 mkdir -p "$INSTALL_DIR/bin"
 mkdir -p "$INSTALL_DIR/share/applications"
-mkdir -p "$INSTALL_DIR/share/icons/hicolor/256x256/apps"
+mkdir -p "$INSTALL_DIR/share/icons/hicolor/80x80/apps"
 
 # Install binary
 cp "$SCRIPT_DIR/turdsweeper" "$INSTALL_DIR/bin/"
@@ -80,7 +90,7 @@ chmod +x "$INSTALL_DIR/bin/turdsweeper"
 cp "$SCRIPT_DIR/turdsweeper.desktop" "$INSTALL_DIR/share/applications/"
 
 # Install icon
-cp "$SCRIPT_DIR/turdsweeper.png" "$INSTALL_DIR/share/icons/hicolor/256x256/apps/"
+cp "$SCRIPT_DIR/turdsweeper.png" "$INSTALL_DIR/share/icons/hicolor/80x80/apps/"
 
 # Update desktop database
 if command -v update-desktop-database &> /dev/null; then
@@ -108,7 +118,7 @@ echo "Uninstalling TurdSweeper..."
 
 rm -f "$INSTALL_DIR/bin/turdsweeper"
 rm -f "$INSTALL_DIR/share/applications/turdsweeper.desktop"
-rm -f "$INSTALL_DIR/share/icons/hicolor/256x256/apps/turdsweeper.png"
+rm -f "$INSTALL_DIR/share/icons/hicolor/80x80/apps/turdsweeper.png"
 
 if command -v update-desktop-database &> /dev/null; then
     update-desktop-database "$INSTALL_DIR/share/applications" 2>/dev/null || true
