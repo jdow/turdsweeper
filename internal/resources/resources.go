@@ -2,6 +2,7 @@ package resources
 
 import (
 	"embed"
+	"fmt"
 
 	"fyne.io/fyne/v2"
 )
@@ -26,7 +27,9 @@ var EightIcon = fyne.NewStaticResource("eight", readFile("images/eight.png"))
 func readFile(path string) []byte {
 	data, err := f.ReadFile(path)
 	if err != nil {
-		return nil
+		// An embedded file that cannot be read is a programming error, not a
+		// runtime condition the user can recover from.
+		panic(fmt.Sprintf("resources: read %s: %v", path, err))
 	}
 	return data
 }

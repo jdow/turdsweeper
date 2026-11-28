@@ -13,7 +13,7 @@ The goal is to reveal all cells that don't contain turds without clicking on any
 ### Controls
 
 - **Left-click**: Reveal a cell
-- **Right-click**: Cycle through markers (Flag → Maybe → Clear)
+- **Right-click / alt-tap**: Cycle through markers (Flag → Maybe → Clear)
 
 ### Rules
 
@@ -29,7 +29,7 @@ The goal is to reveal all cells that don't contain turds without clicking on any
 - **Easy**: 9×9 grid with 10 turds
 - **Medium**: 16×16 grid with 40 turds
 - **Hard**: 30×16 grid with 99 turds
-- **Custom**: Choose your own dimensions and turd count
+- **Custom**: Choose your own dimensions (5–100) and turd count (1 to cells − 1); invalid values show a message instead of starting a game
 
 ### Tips
 
@@ -42,8 +42,8 @@ The goal is to reveal all cells that don't contain turds without clicking on any
 
 ### Prerequisites
 
-- **All platforms**: Go 1.21 or later
-- **All platforms**: Fyne CLI: `go install fyne.io/fyne/v2/cmd/fyne@latest`
+- **All platforms**: Go 1.24 or later
+- **All platforms**: Fyne CLI: `go install fyne.io/tools/cmd/fyne@latest`
 - **macOS**: Xcode Command Line Tools: `xcode-select --install`
 - **macOS** (optional): `brew install create-dmg` for prettier DMG files
 - **Linux**: GCC and graphics libraries (see below)
@@ -189,7 +189,7 @@ make lint
 
 ### Cross-Compiling
 
-Fyne apps require CGO, so cross-compiling requires a C cross-compiler. For most users, it's easier to build on each target platform directly.
+Fyne apps require CGO, so cross-compiling requires a C cross-compiler. For most users, it's easier to build on each target platform directly. In particular, `make linux` on macOS needs a Linux cross C compiler (for example, install Zig and set `CC`) and will fail early with a hint if none is found.
 
 ## License
 

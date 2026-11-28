@@ -33,13 +33,13 @@ type Game struct {
 	container fyne.CanvasObject
 }
 
-// NewGame creates a new game instance
+// NewGame creates a new game instance.
 func NewGame(window fyne.Window) *Game {
 	g := &Game{
 		window: window,
 	}
 
-	// Create mode selector with callback to start new games
+	// Create mode selector with callback to start new games.
 	g.mode = mode.NewModeSelector(window, func(width, height, turdCount int) {
 		g.startNewGame(width, height, turdCount)
 	})
@@ -47,28 +47,29 @@ func NewGame(window fyne.Window) *Game {
 	return g
 }
 
-// Container returns the game's UI container
+// Container returns the game's UI container.
 func (g *Game) Container() fyne.CanvasObject {
 	return g.container
 }
 
-// StartInitialGame starts the first game with default settings
+// StartInitialGame starts the first game with default settings.
 func (g *Game) StartInitialGame() {
 	g.mode.StartInitialGame()
 }
 
-// startNewGame initializes a new game with the given settings
+// startNewGame initializes a new game with the given settings.
 func (g *Game) startNewGame(width, height, turdCount int) {
-	// Stop any running timer
-	if g.stopTimer != nil {
-		close(g.stopTimer)
-		g.stopTimer = nil
+	if width <= 0 || height <= 0 || turdCount < 0 || turdCount >= width*height {
+		return
 	}
 
-	// Initialize game state
+	// Stop any running timer.
+	g.stopGameTimer()
+
+	// Initialize game state.
 	g.state = newState(width, height, turdCount)
 
-	// Initialize game data arrays
+	// Initialize game data arrays.
 	g.hasTurd = make([][]bool, height)
 	g.adjacentTurds = make([][]int, height)
 	for row := range height {
@@ -76,16 +77,15 @@ func (g *Game) startNewGame(width, height, turdCount int) {
 		g.adjacentTurds[row] = make([]int, width)
 	}
 
-	// Place turds
-	positions := placeTurds(width, height, turdCount)
-	for _, pos := range positions {
+	// Place turds.
+	for _, pos := range placeTurds(width, height, turdCount) {
 		g.hasTurd[pos.row][pos.col] = true
 	}
 
-	// Calculate adjacent turd counts
+	// Calculate adjacent turd counts.
 	g.calculateAdjacentTurds()
 
-	// Create cells
+	// Create cells.
 	g.cells = make([][]*cell.Cell, height)
 	cellObjects := make([][]fyne.CanvasObject, height)
 	for row := range height {
@@ -99,19 +99,19 @@ func (g *Game) startNewGame(width, height, turdCount int) {
 		}
 	}
 
-	// Create board
+	// Create board.
 	g.board = board.NewBoard(cellObjects, turdCount)
 	g.board.OnNewGame = func() {
 		w, h, t := g.mode.Settings()
 		g.startNewGame(w, h, t)
 	}
 
-	// Build container
+	// Build container.
 	g.container = container.NewBorder(g.mode.Container(), nil, nil, nil, g.board.Container())
 	g.window.SetContent(g.container)
 }
 
-// wireCell sets up the callbacks for a cell
+// wireCell sets up the callbacks for a cell.
 func (g *Game) wireCell(c *cell.Cell, row, col int) {
 	c.OnLeftClick = func() {
 		g.handleCellLeftClick(row, col)
@@ -121,47 +121,49 @@ func (g *Game) wireCell(c *cell.Cell, row, col int) {
 	}
 }
 
-// handleCellLeftClick handles a left click on a cell
+// handleCellLeftClick handles a left click on a cell.
 func (g *Game) handleCellLeftClick(row, col int) {
-	// Ignore clicks after game over
+	// Ignore clicks after game over.
 	if g.state.over {
 		return
 	}
 
 	c := g.cells[row][col]
 
-	// Ignore clicks on revealed or flagged cells
+	// Ignore clicks on revealed or flagged cells.
 	if c.IsRevealed() || c.State() == cell.FlagState {
 		return
 	}
 
-	// First click logic
+	// First click logic.
 	if !g.state.started {
-		// If first click is on a turd, relocate it
+		// If first click is on a turd, relocate it.
 		if g.hasTurd[row][col] {
 			g.relocateTurd(row, col)
 		}
 		g.state.start()
-		g.stopTimer = make(chan struct{})
-		go g.runTimer()
+
+		stop := make(chan struct{})
+		g.stopTimer = stop
+		go g.runTimer(stop, g.board, g.state)
 	}
 
-	// Reveal the cell
+	// Reveal the cell.
 	g.reveal(row, col)
 }
 
-// handleCellRightClick handles a right click (flag cycle) on a cell
+// handleCellRightClick handles a right click (flag cycle) on a cell.
 func (g *Game) handleCellRightClick(row, col int, newState int) {
-	// Ignore clicks after game over
+	// Ignore clicks after game over.
 	if g.state.over {
 		return
 	}
 
-	// Update flag count based on state change
+	// Update flag count based on state change.
 	c := g.cells[row][col]
 	oldState := c.State()
 
-	// Update the cell's icon based on new state
+	// Update the cell's icon based on new state.
 	switch newState {
 	case cell.FlagState:
 		c.SetIcon(resources.FlagIcon)
@@ -171,7 +173,7 @@ func (g *Game) handleCellRightClick(row, col int, newState int) {
 		g.state.decrementFlags()
 	case cell.BlankState:
 		c.SetIcon(nil)
-		// Only decrement if coming from flag state (already decremented in MaybeState transition)
+		// Only decrement if coming from flag state (already decremented in MaybeState transition).
 		if oldState == cell.FlagState {
 			g.state.decrementFlags()
 		}
@@ -180,40 +182,44 @@ func (g *Game) handleCellRightClick(row, col int, newState int) {
 	g.board.SetFlags(g.state.flagsPlaced, g.state.turdCount)
 }
 
-// reveal reveals a cell and handles the consequences
+// reveal reveals a cell and handles the consequences.
 func (g *Game) reveal(row, col int) {
 	c := g.cells[row][col]
 
-	// If it's a turd, game over
+	// If it's a turd, game over.
 	if g.hasTurd[row][col] {
 		c.RevealWithIcon(resources.SadIcon)
 		g.gameOver(false)
 		return
 	}
 
-	// Get cells to reveal via flood-fill
-	cd := g.getCellData()
-	toReveal := floodFill(cd, row, col, func(r, c int) bool {
-		return g.cells[r][c].State() == cell.FlagState
-	})
+	// Get cells to reveal via flood-fill.
+	toReveal := floodFill(
+		g.hasTurd,
+		g.adjacentTurds,
+		row,
+		col,
+		g.isRevealed,
+		g.isFlagged,
+	)
 
-	// Reveal all cells in the flood-fill result
+	// Reveal all cells in the flood-fill result.
 	for _, pos := range toReveal {
 		g.revealCell(pos.row, pos.col)
 	}
 
-	// Check for win
+	// Check for win.
 	g.checkWin()
 }
 
-// revealCell reveals a single cell and sets its icon
+// revealCell reveals a single cell and sets its icon.
 func (g *Game) revealCell(row, col int) {
 	c := g.cells[row][col]
 	if c.IsRevealed() {
 		return
 	}
 
-	// Set icon based on adjacent turd count
+	// Set icon based on adjacent turd count.
 	var icon fyne.Resource
 	if g.adjacentTurds[row][col] > 0 {
 		icon = g.getNumberIcon(g.adjacentTurds[row][col])
@@ -221,7 +227,7 @@ func (g *Game) revealCell(row, col int) {
 	c.RevealWithIcon(icon)
 }
 
-// getNumberIcon returns the icon for a given adjacent turd count
+// getNumberIcon returns the icon for a given adjacent turd count.
 func (g *Game) getNumberIcon(count int) fyne.Resource {
 	switch count {
 	case 1:
@@ -245,40 +251,39 @@ func (g *Game) getNumberIcon(count int) fyne.Resource {
 	}
 }
 
-// checkWin checks if the player has won
+// checkWin checks if the player has won.
 func (g *Game) checkWin() {
-	cd := g.getCellData()
-	if checkWin(cd, g.state.turdCount) {
+	if checkWin(g.hasTurd, g.isRevealed) {
 		g.gameOver(true)
 	}
 }
 
-// gameOver handles the end of the game
+// gameOver handles the end of the game.
 func (g *Game) gameOver(won bool) {
-	g.state.end(won)
-	if g.stopTimer != nil {
-		close(g.stopTimer)
-		g.stopTimer = nil
-	}
+	g.state.end()
+	g.stopGameTimer()
 
-	// Reveal all cells (shows check/fail for flags)
+	// Reveal all cells (shows check/fail for flags).
 	g.revealAll(won)
 
+	elapsed := g.state.elapsedSeconds()
 	if won {
-		g.board.SetTimerText(fmt.Sprintf("WIN! Time: %d", g.state.elapsedSeconds()))
+		g.board.SetTimerText(fmt.Sprintf("WIN! Time: %d", elapsed))
+	} else {
+		g.board.SetTimerText(fmt.Sprintf("LOST! Time: %d", elapsed))
 	}
 }
 
-// revealAll reveals all cells (used on game over)
+// revealAll reveals all cells (used on game over).
 func (g *Game) revealAll(won bool) {
-	// Batch all state changes without refreshing
+	// Batch all state changes without refreshing.
 	for row := range g.cells {
 		for col := range g.cells[row] {
 			c := g.cells[row][col]
 			if !c.IsRevealed() {
 				var icon fyne.Resource
 
-				// Check if this cell was flagged
+				// Check if this cell was flagged.
 				wasFlagged := c.State() == cell.FlagState
 
 				if g.hasTurd[row][col] {
@@ -286,10 +291,10 @@ func (g *Game) revealAll(won bool) {
 						// On win: all turds show as green check (found them all!)
 						icon = resources.CheckIcon
 					} else if wasFlagged {
-						// On loss: correctly flagged turds show as green check
+						// On loss: correctly flagged turds show as green check.
 						icon = resources.CheckIcon
 					} else {
-						// On loss: unflagged turds show as sad face
+						// On loss: unflagged turds show as sad face.
 						icon = resources.SadIcon
 					}
 				} else if wasFlagged {
@@ -304,11 +309,11 @@ func (g *Game) revealAll(won bool) {
 		}
 	}
 
-	// Single refresh for the entire grid
+	// Single refresh for the entire grid.
 	g.board.RefreshGrid()
 }
 
-// relocateTurd moves a turd from the given position to a new random position
+// relocateTurd moves a turd from the given position to a new random position.
 func (g *Game) relocateTurd(row, col int) {
 	g.hasTurd[row][col] = false
 	newRow, newCol := relocateTurd(
@@ -320,54 +325,48 @@ func (g *Game) relocateTurd(row, col int) {
 	g.calculateAdjacentTurds()
 }
 
-// calculateAdjacentTurds recalculates adjacent turd counts for all cells
+// calculateAdjacentTurds recalculates adjacent turd counts for all cells.
 func (g *Game) calculateAdjacentTurds() {
-	// Build minimal cell data for counting (only needs hasTurd)
-	cd := make([][]cellData, g.state.height)
-	for row := range g.state.height {
-		cd[row] = make([]cellData, g.state.width)
-		for col := range g.state.width {
-			cd[row][col] = cellData{hasTurd: g.hasTurd[row][col]}
-		}
-	}
-
 	for row := range g.state.height {
 		for col := range g.state.width {
 			if !g.hasTurd[row][col] {
-				g.adjacentTurds[row][col] = countAdjacentTurds(cd, row, col)
+				g.adjacentTurds[row][col] = countAdjacentTurds(g.hasTurd, row, col)
 			}
 		}
 	}
 }
 
-// getCellData converts game data to cellData for logic functions
-func (g *Game) getCellData() [][]cellData {
-	data := make([][]cellData, g.state.height)
-	for row := range g.state.height {
-		data[row] = make([]cellData, g.state.width)
-		for col := range g.state.width {
-			data[row][col] = cellData{
-				hasTurd:       g.hasTurd[row][col],
-				revealed:      g.cells[row][col].IsRevealed(),
-				adjacentTurds: g.adjacentTurds[row][col],
-			}
-		}
-	}
-	return data
+// isRevealed reports whether the cell at (row, col) is revealed.
+func (g *Game) isRevealed(row, col int) bool {
+	return g.cells[row][col].IsRevealed()
 }
 
-// runTimer updates the timer display every second
-func (g *Game) runTimer() {
-	ticker := time.NewTicker(1 * time.Second)
+// isFlagged reports whether the cell at (row, col) is flagged.
+func (g *Game) isFlagged(row, col int) bool {
+	return g.cells[row][col].State() == cell.FlagState
+}
+
+// stopGameTimer stops the timer goroutine, if one is running.
+func (g *Game) stopGameTimer() {
+	if g.stopTimer != nil {
+		close(g.stopTimer)
+		g.stopTimer = nil
+	}
+}
+
+// runTimer updates the timer display every second. All mutable values it needs
+// are passed in so it never reads fields that the UI goroutine can replace.
+func (g *Game) runTimer(stop <-chan struct{}, b *board.Board, s *state) {
+	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 
 	for {
 		select {
-		case <-g.stopTimer:
+		case <-stop:
 			return
 		case <-ticker.C:
 			fyne.Do(func() {
-				g.board.SetTimer(g.state.elapsedSeconds())
+				b.SetTimer(s.elapsedSeconds())
 			})
 		}
 	}

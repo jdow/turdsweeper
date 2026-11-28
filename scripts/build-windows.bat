@@ -2,11 +2,10 @@
 setlocal enabledelayedexpansion
 
 :: Build script for TurdSweeper on Windows
-:: Creates an installer-ready package
+:: Builds the executable; use build-windows.ps1 for fyne packaging.
 
 set APP_NAME=TurdSweeper
 set APP_ID=com.turdsweeper.app
-set VERSION=1.0.0
 
 :: Get script directory
 set SCRIPT_DIR=%~dp0

@@ -1,8 +1,6 @@
 package main
 
 import (
-	"fmt"
-
 	"github.com/jdow/turdsweeper/internal/game"
 	apptheme "github.com/jdow/turdsweeper/internal/theme"
 
@@ -19,9 +17,4 @@ func main() {
 
 	w.Show()
 	myApp.Run()
-	tidyUp()
-}
-
-func tidyUp() {
-	fmt.Println("Exited")
 }
